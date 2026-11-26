@@ -1,0 +1,35 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "build-debug",
+			"detail": "Build solution (Debug, AnyCPU / 64-bit) dengan MSBuild Visual Studio 2022 Build Tools",
+			"type": "process",
+			"command": "${env:ProgramFiles(x86)}\\Microsoft Visual Studio\\2022\\BuildTools\\MSBuild\\Current\\Bin\\MSBuild.exe",
+			"args": [
+				"${workspaceFolder}\\LLArchiver.sln",
+				"-nologo",
+				"-v:m",
+				"-p:Configuration=Debug"
+			],
+			"group": { "kind": "build", "isDefault": true },
+			"problemMatcher": "$msCompile",
+			"presentation": { "reveal": "silent", "panel": "shared", "clear": true }
+		},
+		{
+			"label": "build-release",
+			"detail": "Build solution (Release, AnyCPU / 64-bit)",
+			"type": "process",
+			"command": "${env:ProgramFiles(x86)}\\Microsoft Visual Studio\\2022\\BuildTools\\MSBuild\\Current\\Bin\\MSBuild.exe",
+			"args": [
+				"${workspaceFolder}\\LLArchiver.sln",
+				"-nologo",
+				"-v:m",
+				"-p:Configuration=Release"
+			],
+			"group": "build",
+			"problemMatcher": "$msCompile",
+			"presentation": { "reveal": "silent", "panel": "shared", "clear": true }
+		}
+	]
+}

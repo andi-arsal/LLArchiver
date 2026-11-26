@@ -1,0 +1,41 @@
+# ===== Hasil build =====
+# berlaku juga untuk Extreme/ dan Installer/
+bin/
+obj/
+*.pdb
+
+# ===== Hasil build installer (dibuat oleh Installer\build-installer.ps1) =====
+Installer/Output/
+Installer/payload.llarchive
+
+# ===== File IDE dan pengaturan per pengguna =====
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+# SharpDevelop
+*.sdsettings
+
+# ===== Sertifikat dan kunci rahasia (JANGAN PERNAH di-commit) =====
+*.pfx
+*.p12
+*.pvk
+*.snk
+*.key
+.env
+
+# ===== Log, file sementara, dan file sistem =====
+*.log
+*.tmp
+*.bak
+*.orig
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ===== Catatan =====
+# lib/*.dll sengaja IKUT di-commit: dibutuhkan untuk build (termasuk llacc.dll).
+# Website/download/LLArchiver-Setup.exe sengaja IKUT di-commit: dipakai tombol unduh di Website/index.html.

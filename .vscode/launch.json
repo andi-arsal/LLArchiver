@@ -1,0 +1,42 @@
+{
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"name": "LLArchiver (Debug)",
+			"type": "clr",
+			"request": "launch",
+			"preLaunchTask": "build-debug",
+			"program": "${workspaceFolder}\\bin\\Debug\\LLArchiver.exe",
+			"args": [],
+			"cwd": "${workspaceFolder}\\bin\\Debug",
+			"console": "internalConsole",
+			"stopAtEntry": false,
+			"justMyCode": true
+		},
+		{
+			"name": "LLArchiver (Debug) + buka arsip",
+			"type": "clr",
+			"request": "launch",
+			"preLaunchTask": "build-debug",
+			"program": "${workspaceFolder}\\bin\\Debug\\LLArchiver.exe",
+			"args": ["${input:archivePath}"],
+			"cwd": "${workspaceFolder}\\bin\\Debug",
+			"console": "internalConsole",
+			"stopAtEntry": false,
+			"justMyCode": true
+		},
+		{
+			"name": "Attach ke LLArchiver yang sedang berjalan",
+			"type": "clr",
+			"request": "attach",
+			"processName": "LLArchiver.exe"
+		}
+	],
+	"inputs": [
+		{
+			"id": "archivePath",
+			"type": "promptString",
+			"description": "Path arsip yang dibuka saat start (.zip, .llarchive, .rar, ...)"
+		}
+	]
+}
