@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Installer/splash.png" alt="LLArchiver" width="640">
+  <img src="splash.png" alt="LLArchiver" width="640">
 </p>
 
 <p align="center">
