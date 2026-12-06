@@ -139,6 +139,8 @@
     <Compile Include="UI\RecentArchives.cs" />
     <Compile Include="UI\ToolIcons.cs" />
     <Compile Include="UI\Theme.cs" />
+    <Compile Include="UI\TitleBar.cs" />
+    <Compile Include="UI\Sidebar.cs" />
     <Compile Include="UI\ShellAddQueue.cs" />
     <Compile Include="UI\MetroDialog.cs" />
     <Compile Include="EmbeddedAssemblies.cs" />

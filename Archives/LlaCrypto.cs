@@ -39,15 +39,24 @@ namespace LLArchiver.Archives
 			byte[] master = new byte[32];
 			try
 			{
-				IntPtr alg;
-				if (BCryptOpenAlgorithmProvider(out alg, "SHA256", null, HmacFlag) != 0)
-					throw new CryptographicException("BCryptOpenAlgorithmProvider");
-				try
+				if (Environment.OSVersion.Platform == PlatformID.Win32NT)
 				{
-					if (BCryptDeriveKeyPBKDF2(alg, pwd, pwd.Length, salt, salt.Length, (ulong)iterations, master, master.Length, 0) != 0)
-						throw new CryptographicException("BCryptDeriveKeyPBKDF2");
+					IntPtr alg;
+					if (BCryptOpenAlgorithmProvider(out alg, "SHA256", null, HmacFlag) != 0)
+						throw new CryptographicException("BCryptOpenAlgorithmProvider");
+					try
+					{
+						if (BCryptDeriveKeyPBKDF2(alg, pwd, pwd.Length, salt, salt.Length, (ulong)iterations, master, master.Length, 0) != 0)
+							throw new CryptographicException("BCryptDeriveKeyPBKDF2");
+					}
+					finally { BCryptCloseAlgorithmProvider(alg, 0); }
 				}
-				finally { BCryptCloseAlgorithmProvider(alg, 0); }
+				else
+				{
+					// Linux, macOS: PBKDF2-HMAC-SHA256 bawaan .NET (hasil identik dengan CNG)
+					using (Rfc2898DeriveBytes kdf = new Rfc2898DeriveBytes(pwd, salt, iterations, HashAlgorithmName.SHA256))
+						Buffer.BlockCopy(kdf.GetBytes(32), 0, master, 0, 32);
+				}
 
 				encKey = Expand(master, "LLA2 encryption");
 				macKey = Expand(master, "LLA2 authentication");

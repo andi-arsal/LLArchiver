@@ -38,4 +38,14 @@ Desktop.ini
 
 # ===== Catatan =====
 # lib/*.dll sengaja IKUT di-commit: dibutuhkan untuk build (termasuk llacc.dll).
-# Website/download/LLArchiver-Setup.exe sengaja IKUT di-commit: dipakai tombol unduh di Website/index.html.
+
+# Website/ dan Installer/ disimpan lokal saja, tidak masuk repositori.
+/Website/
+/Installer/
+
+# ===== Build lintas-platform (Cross\) =====
+Cross/publish/
+Cross/dist/
+Cross/**/bin/
+Cross/**/obj/
+*.keystore

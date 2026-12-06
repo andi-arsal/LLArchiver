@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="LLArchiver.App.MainView"
+             Background="White" Foreground="Black">
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- bilah atas -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,12,16,8">
+      <TextBlock Name="TitleText" Text="LLArchiver" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <Button Name="BtnLang" Classes="plain" Padding="12,6" Content="EN" />
+        <Button Name="BtnAbout" Classes="plain" Padding="12,6" Content="?" />
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="1">
+      <!-- layar awal -->
+      <ScrollViewer Name="Welcome" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,8,24,24" Spacing="14" HorizontalAlignment="Center" MaxWidth="720">
+          <Image Source="avares://LLArchiver.App/Assets/splash.png" Stretch="Uniform" />
+          <TextBlock Name="WelcomeText" TextAlignment="Center" TextWrapping="Wrap" Foreground="#555555" FontSize="15" />
+          <WrapPanel HorizontalAlignment="Center">
+            <Button Name="BtnWelcomeOpen" Classes="primary" />
+            <Button Name="BtnWelcomeNew" Classes="plain" />
+          </WrapPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- penjelajah isi arsip -->
+      <Grid Name="Browser" RowDefinitions="Auto,Auto,*" IsVisible="False">
+        <StackPanel Grid.Row="0" Margin="16,0,16,6">
+          <TextBlock Name="ArchiveName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Name="ArchiveInfo" Foreground="#666666" FontSize="12" />
+        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="16,0,16,6">
+          <Button Name="BtnUp" Classes="plain" Padding="12,6" Margin="0,0,8,0" Content="↑" />
+          <TextBlock Name="FolderPath" Grid.Column="1" VerticalAlignment="Center" Foreground="#444444" TextTrimming="CharacterEllipsis" />
+        </Grid>
+        <Border Grid.Row="2" BorderBrush="#DDDDDD" BorderThickness="0,1,0,0">
+          <ListBox Name="List" SelectionMode="Multiple,Toggle" Background="White">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="28,*,Auto">
+                  <TextBlock Text="{Binding Icon}" FontSize="16" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Info}" Foreground="#777777" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </Grid>
+
+      <!-- dialog (kata sandi, opsi, progres, pesan) -->
+      <Grid Name="Overlay" IsVisible="False" Background="#99000000">
+        <Border Name="OverlayCard" Background="White" BorderBrush="Black" BorderThickness="1"
+                HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="20" Padding="22" />
+      </Grid>
+    </Grid>
+
+    <!-- bilah alat -->
+    <Border Grid.Row="2" BorderBrush="#DDDDDD" BorderThickness="0,1,0,0" Padding="10,6">
+      <WrapPanel Name="Toolbar" HorizontalAlignment="Center">
+        <Button Name="BtnOpen" Classes="primary" />
+        <Button Name="BtnNew" Classes="plain" />
+        <Button Name="BtnExtract" Classes="plain" />
+        <Button Name="BtnAdd" Classes="plain" />
+        <Button Name="BtnAddFolder" Classes="plain" />
+        <Button Name="BtnDelete" Classes="plain" />
+      </WrapPanel>
+    </Border>
+  </Grid>
+</UserControl>

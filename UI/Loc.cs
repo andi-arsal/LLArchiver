@@ -289,6 +289,8 @@ namespace LLArchiver
 			// ---------- tab & sidebar arsip ----------
 			P("Pengelola File", "File Manager");
 			P("Arsip Aktif", "Active Archive");
+			P("Ciutkan sidebar (Ctrl+B)", "Collapse sidebar (Ctrl+B)");
+			P("Lebarkan sidebar (Ctrl+B)", "Expand sidebar (Ctrl+B)");
 			P("Tambah folder...", "Add folder...");
 			P("Tutup arsip", "Close archive");
 			P("Hubungkan .llarchive", "Associate .llarchive");

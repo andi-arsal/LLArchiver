@@ -15,7 +15,6 @@ namespace LLArchiver
 	public partial class MainForm : Form
 	{
 		string currentPath;
-		Timer accordionTimer = new Timer();
 		int sortColumn = -1;
 		SortOrder sortOrder = SortOrder.Ascending;
 		
@@ -27,12 +26,14 @@ namespace LLArchiver
 		List<string> backStack = new List<string>();
 		List<string> forwardStack = new List<string>();
 		bool suppressHistory = false;
-		Button btnBack, btnForward, btnUp;
 		ListView navView;            // daftar navigasi gaya Explorer
 		ImageList navImages;
 		ListViewItem itemRecentArch, itemFavorites;
 		ToolTip navTip = new ToolTip();
 		TextBox txtAddress;
+		Panel addressRow;
+		Button btnBack, btnForward;
+
 
 		int GetIconIndex(string key, string path, bool isFolder)
 		{
@@ -137,9 +138,13 @@ namespace LLArchiver
 
 		public MainForm()
 		{
+			// Sembunyikan form sebelum kontrol bawaan sempat tampil saat startup.
+			Opacity = 0;
+			FormBorderStyle = FormBorderStyle.Sizable;
 			InitializeComponent();
 			string baseDir = Application.StartupPath;
 		}
+
 		void MainFormFormClosed(object sender, FormClosedEventArgs e)
 		{
 			Application.Exit();
@@ -370,11 +375,6 @@ namespace LLArchiver
 			panelNav.AutoScroll = false;
 			panelNav.SuspendLayout();
 
-			// --- tombol Back / Forward / Up ---
-			btnBack = NavButton("\u25C0", Loc.T("Kembali (Back)"), Dpi.S(4), delegate { GoBack(); });
-			btnForward = NavButton("\u25B6", Loc.T("Maju (Forward)"), Dpi.S(46), delegate { GoForward(); });
-			btnUp = NavButton("\u25B2", Loc.T("Naik satu level (Up)"), Dpi.S(88), delegate { GoUpOneLevel(); });
-
 			// --- kotak daftar: ListView ikon kecil seperti panel Explorer ---
 			navImages = new ImageList();
 			navImages.ColorDepth = ColorDepth.Depth32Bit;
@@ -420,7 +420,6 @@ namespace LLArchiver
 
 			LayoutNav();
 			panelNav.ResumeLayout(true);
-			UpdateNavButtons();
 		}
 
 		ListViewItem AddNavItem(string text, Image icon, string targetPath, Action click)
@@ -469,7 +468,7 @@ namespace LLArchiver
 				rowH = Math.Max(rowH, navView.GetItemRect(0).Height);
 			}
 			int content = navView.Items.Count * rowH + Dpi.S(6);
-			panelHeights[panelNav] = Dpi.S(36) + content + Dpi.S(6);   // baris tombol + daftar + margin
+			panelHeights[panelNav] = Dpi.S(4) + content + Dpi.S(6);   // daftar + margin
 		}
 
 		void LayoutNav()
@@ -480,13 +479,14 @@ namespace LLArchiver
 			UpdateActiveItem();
 		}
 
-		// Daftar mengisi sisa panel Navigation di bawah baris tombol
+		// Daftar mengisi panel Navigation
 		void PlaceNavList()
 		{
 			if (navView == null) return;
 			int m = Dpi.S(4);
-			navView.SetBounds(m, Dpi.S(36), Math.Max(0, panelNav.ClientSize.Width - 2 * m),
-				Math.Max(0, panelNav.ClientSize.Height - Dpi.S(36) - Dpi.S(6)));
+			int full = panelHeights.ContainsKey(panelNav) ? GetPanelHeight(panelNav) : 0;
+			navView.SetBounds(m, m, Math.Max(0, panelNav.ClientSize.Width - 2 * m),
+				Math.Max(0, Math.Max(panelNav.ClientSize.Height, full) - m - Dpi.S(6)));
 		}
 
 		// Sorot item yang sesuai dengan lokasi saat ini (tanpa memicu navigasi)
@@ -505,20 +505,6 @@ namespace LLArchiver
 				}
 			}
 			finally { syncingNav = false; }
-		}
-
-		Button NavButton(string text, string tip, int x, EventHandler click)
-		{
-			Button b = new Button();
-			b.Text = text;
-			b.Font = new Font("Segoe UI Symbol", 9f);
-			b.SetBounds(x, Dpi.S(5), Dpi.S(40), Dpi.S(24));
-			Theme.StyleButton(b);
-			b.TabStop = false;
-			b.Click += click;
-			navTip.SetToolTip(b, tip);
-			panelNav.Controls.Add(b);
-			return b;
 		}
 
 		LinkLabel NavLink(string text, EventHandler click)
@@ -545,14 +531,6 @@ namespace LLArchiver
 			UpdateActiveItem();
 			if (txtAddress != null) txtAddress.Text = AddressText(newLoc);
 			UpdateNavButtons();
-		}
-
-		void UpdateNavButtons()
-		{
-			if (btnBack == null) return;
-			btnBack.Enabled = backStack.Count > 0;
-			btnForward.Enabled = forwardStack.Count > 0;
-			btnUp.Enabled = !string.IsNullOrEmpty(currentPath);
 		}
 
 		void GoToLocation(string loc)
@@ -602,8 +580,21 @@ namespace LLArchiver
 			txtAddress = new TextBox();
 			txtAddress.Font = listView1.Font;
 			txtAddress.BorderStyle = BorderStyle.FixedSingle;
-			txtAddress.Dock = DockStyle.Top;
-			pageFiles.Controls.Add(txtAddress);
+			txtAddress.Dock = DockStyle.Fill;
+
+			// baris alamat: [kembali][maju][kolom alamat]
+			addressRow = new Panel();
+			addressRow.Dock = DockStyle.Top;
+			addressRow.Height = txtAddress.PreferredHeight;
+			btnBack = AddressButton("\uE72B", delegate { GoBack(); });
+			btnForward = AddressButton("\uE72A", delegate { GoForward(); });
+			// urutan dock: yang ditambahkan terakhir menempel paling kiri
+			addressRow.Controls.Add(txtAddress);
+			addressRow.Controls.Add(btnForward);
+			addressRow.Controls.Add(btnBack);
+			pageFiles.Controls.Add(addressRow);
+			UpdateAddressTips();
+			UpdateNavButtons();
 
 			txtAddress.Text = AddressText(location);
 			txtAddress.GotFocus += delegate { txtAddress.SelectAll(); };
@@ -625,6 +616,33 @@ namespace LLArchiver
 
 			KeyPreview = true;
 			KeyDown += MainFormShortcutKeys;
+		}
+
+		Button AddressButton(string glyph, EventHandler click)
+		{
+			Button b = new Button();
+			b.Text = glyph;
+			b.Font = new Font(Theme.IconFont.FontFamily, 9f);
+			b.Dock = DockStyle.Left;
+			b.Width = Dpi.S(34);
+			b.TabStop = false;
+			Theme.StyleButton(b);
+			b.Click += delegate(object s, EventArgs e) { click(s, e); listView1.Focus(); };
+			return b;
+		}
+
+		void UpdateAddressTips()
+		{
+			if (btnBack == null) return;
+			navTip.SetToolTip(btnBack, Loc.T("Kembali (Back)") + " - Alt+\u2190");
+			navTip.SetToolTip(btnForward, Loc.T("Maju (Forward)") + " - Alt+\u2192");
+		}
+
+		void UpdateNavButtons()
+		{
+			if (btnBack == null) return;
+			btnBack.Enabled = backStack.Count > 0;
+			btnForward.Enabled = forwardStack.Count > 0;
 		}
 
 		static string AddressText(string loc)
@@ -675,6 +693,7 @@ namespace LLArchiver
 				e.Handled = true;
 				e.SuppressKeyPress = true;
 			}
+			else if (e.Control && e.KeyCode == Keys.B) { ToggleSidebar(); e.Handled = true; e.SuppressKeyPress = true; }
 			else if (e.Control && e.KeyCode == Keys.W) { CloseActiveArchive(); e.Handled = true; e.SuppressKeyPress = true; }
 			else if (e.Alt && e.KeyCode == Keys.Left)  { GoBack(); e.Handled = true; e.SuppressKeyPress = true; }
 			else if (e.Alt && e.KeyCode == Keys.Right) { GoForward(); e.Handled = true; e.SuppressKeyPress = true; }
@@ -740,17 +759,12 @@ namespace LLArchiver
 			if (arcCmdView != null) foreach (ListViewItem it in arcCmdView.Items) it.Text = Loc.T(it.Text);
 			if (pageFiles != null) { pageFiles.Text = Loc.T(pageFiles.Text); tabs.Invalidate(); }
 			foreach (ColumnHeader h in listView1.Columns) h.Text = Loc.T(h.Text);
-			if (btnBack != null)
-			{
-				navTip.SetToolTip(btnBack, Loc.T("Kembali (Back)"));
-				navTip.SetToolTip(btnForward, Loc.T("Maju (Forward)"));
-				navTip.SetToolTip(btnUp, Loc.T("Naik satu level (Up)"));
-			}
-
 			// isi daftar mengandung teks terlokalisasi -> muat ulang
 			if (!string.IsNullOrEmpty(currentPath) && Directory.Exists(currentPath)) LoadDirectory(currentPath);
 			else if (location == MyComputerKey) LoadDrives();
 			if (txtAddress != null) txtAddress.Text = AddressText(location);
+			UpdateSidebarTips();
+			UpdateAddressTips();
 		}
 
 		// ===== Favorites =====
@@ -875,7 +889,6 @@ namespace LLArchiver
 			pageFiles = new TabPage(Loc.T("Pengelola File"));
 			pageFiles.Padding = new Padding(0);
 
-			// pindahkan daftar file ke tab pertama
 			panelKanan.SuspendLayout();
 			panelKanan.Controls.Remove(listView1);
 			listView1.Dock = DockStyle.Fill;
@@ -1024,8 +1037,8 @@ namespace LLArchiver
 			btnArcHeader.Text = Loc.T("Arsip Aktif");
 			btnArcHeader.Dock = DockStyle.Top;
 			btnArcHeader.Height = btnArchiveHeader.Height;
-			MetroHeader.Hook(btnArcHeader);
-			btnArcHeader.Click += delegate { ToggleAccordion(panelArcCmd); };
+			MetroHeader.Hook(btnArcHeader, Glyph.ActiveArchive);
+			btnArcHeader.Click += delegate { HeaderClick(panelArcCmd); };
 
 			panelArcCmd = new Panel();
 			panelArcCmd.Dock = DockStyle.Top;
@@ -1177,10 +1190,9 @@ namespace LLArchiver
 		}
 
 		// ===== Akordeon: semua panel beranimasi bersamaan (yang dibuka melebar, yang lain menciut) =====
-		const int AccordionMs = 220;
+		const int AccordionMs = 180;
 		Dictionary<Panel, int> accStart = new Dictionary<Panel, int>();
 		Dictionary<Panel, int> accTarget = new Dictionary<Panel, int>();
-		Stopwatch accWatch = new Stopwatch();
 
 		Panel PanelOfHeader(Button b)
 		{
@@ -1195,6 +1207,14 @@ namespace LLArchiver
 
 		void ToggleAccordion(Panel panel)
 		{
+			// sidebar diciutkan: tidak ada yang dibuka, cukup diingat untuk nanti
+			if (sidebarCollapsed)
+			{
+				rememberedPanel = panel;
+				HideArcSidebarIfNoArchive();
+				return;
+			}
+
 			// panel yang sedang terbuka (atau sedang membuka) -> tutup; selain itu -> buka
 			int curTarget;
 			bool openOrOpening = accTarget.TryGetValue(panel, out curTarget) ? curTarget > 0 : panel.Height > 0;
@@ -1214,14 +1234,12 @@ namespace LLArchiver
 				int to;
 				if (hp != null) MetroHeader.SetOpen(hb, accTarget.TryGetValue(hp, out to) && to > 0);
 			}
-			accWatch.Reset();
-			accWatch.Start();
-			if (!accordionTimer.Enabled) accordionTimer.Start();
+			Animator.RunLinear("accordion", AccordionMs, AccordionStep);
 		}
 
-		void AccordionTimerTick(object sender, EventArgs e)
+		void AccordionStep(float time)
 		{
-			double t = Math.Min(1.0, accWatch.ElapsedMilliseconds / (double)AccordionMs);
+			double t = time;
 			// ease-in-out cubic: mulai pelan, cepat di tengah, melambat di akhir
 			double k = t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
 
@@ -1233,11 +1251,10 @@ namespace LLArchiver
 				if (p.Height != h) p.Height = h;
 			}
 			panelKiri.ResumeLayout(true);
+			panelKiri.Update();   // gambar sekarang juga, dalam frame yang sama
 
 			if (t >= 1.0)
 			{
-				accordionTimer.Stop();
-				accWatch.Stop();
 				HideArcSidebarIfNoArchive();
 				if (panelNav.Height > 0 && navView != null && navView.Items.Count > 0)
 					navView.EnsureVisible(0);   // daftar mulai dari atas
@@ -1247,12 +1264,11 @@ namespace LLArchiver
 		void MainFormLoad(object sender, EventArgs e)
 		{
 			// jendela lebih lega karena sekarang memuat tab arsip
-			ClientSize = Dpi.S(960, 600);
+			Size = Dpi.S(976, 640);   // Size, bukan ClientSize: title bar bawaan sudah dibuang
+			MinimumSize = Dpi.S(620, 600);
 			CenterToScreen();
-			accordionTimer.Interval = 10;
 			typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
 				.SetValue(panelKiri, true, null);
-			accordionTimer.Tick += AccordionTimerTick;
 			string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 			imageList1.ColorDepth = ColorDepth.Depth32Bit;
 			imageList1.ImageSize = Dpi.S(16, 16);
@@ -1276,8 +1292,11 @@ namespace LLArchiver
 			listView1.Font = Theme.UiFont;
 			Theme.ApplyToolStrips();
 			Theme.HookList(listView1);
-			foreach (Button hb in new Button[] { btnNavHeader, btnArchiveHeader, btnFileHeader, btnToolsHeader, btnAboutHeader })
-				MetroHeader.Hook(hb);
+			MetroHeader.Hook(btnNavHeader, Glyph.Navigation);
+			MetroHeader.Hook(btnArchiveHeader, Glyph.Archive);
+			MetroHeader.Hook(btnFileHeader, Glyph.File);
+			MetroHeader.Hook(btnToolsHeader, Glyph.Tools);
+			MetroHeader.Hook(btnAboutHeader, Glyph.About);
 			listView1.Columns.Add(Loc.T("Name"), Dpi.S(250));
 			listView1.Columns.Add(Loc.T("Size"), Dpi.S(80));
 			listView1.Columns.Add(Loc.T("Type"), Dpi.S(150));
@@ -1294,6 +1313,7 @@ namespace LLArchiver
 			// simpan tinggi asli panel
 			BuildNavigation();
 			BuildTabs();
+			BuildTitleBar();
 			BuildArchiveSidebar();
 			BuildAddressBar();
 			panelHeights[panelArchive] = Dpi.S(72);
@@ -1309,6 +1329,7 @@ namespace LLArchiver
 			StackLinks(linkAbout);
 			ApplyTheme();
 			Theme.Changed += delegate { ApplyTheme(); };
+			if (AppSettings.Get("sidebar") == "collapsed") SetSidebarCollapsed(true, false);
 			FadeIn();
 		}
 
@@ -1339,11 +1360,13 @@ namespace LLArchiver
 					if (l != null) Theme.StyleLink(l);
 				}
 			}
-			foreach (Button b in new Button[] { btnBack, btnForward, btnUp }) Theme.StyleButton(b);
 			foreach (ListView lv in new ListView[] { listView1, navView, arcCmdView }) Theme.RefreshList(lv);
 			foreach (ListViewItem it in navView.Items) it.ForeColor = Theme.Text;
 			txtAddress.BackColor = Theme.Surface;
 			txtAddress.ForeColor = Theme.Text;
+			addressRow.BackColor = Theme.Surface;
+			Theme.StyleButton(btnBack);
+			Theme.StyleButton(btnForward);
 			pageFiles.BackColor = Theme.Surface;
 			UpdateArchiveSidebar();
 			// isi daftar file dimuat ulang agar warna baris mengikuti tema
@@ -1355,6 +1378,8 @@ namespace LLArchiver
 			else if (location == MyComputerKey) LoadDrives();
 			foreach (Control c in panelKiri.Controls) c.Invalidate(true);
 			tabs.Invalidate(true);
+			captionButtons.Invalidate();
+			Invalidate();
 			Theme.ApplyTitleBar(this);
 			ResumeLayout(true);
 		}
@@ -1362,7 +1387,6 @@ namespace LLArchiver
 		// jendela utama muncul memudar masuk
 		void FadeIn()
 		{
-			Opacity = 0;
 			Shown += delegate { Animator.Run("mainfade", 0f, 1f, 220, delegate(float v) { if (!IsDisposed) Opacity = v; }); };
 		}
 		void ListView1DoubleClick(object sender, EventArgs e)
@@ -1489,23 +1513,23 @@ namespace LLArchiver
 		}
 		void BtnNavHeaderClick(object sender, EventArgs e)
 		{
-			ToggleAccordion(panelNav);
+			HeaderClick(panelNav);
 		}
 		void BtnArchiveHeaderClick(object sender, EventArgs e)
 		{
-			ToggleAccordion(panelArchive);
+			HeaderClick(panelArchive);
 		}
 		void BtnFileHeaderClick(object sender, EventArgs e)
 		{
-			ToggleAccordion(panelFile);
+			HeaderClick(panelFile);
 		}
 		void BtnToolsHeaderClick(object sender, EventArgs e)
 		{
-			ToggleAccordion(panelTools);
+			HeaderClick(panelTools);
 		}
 		void BtnAboutHeaderClick(object sender, EventArgs e)
 		{
-			ToggleAccordion(panelAbout);
+			HeaderClick(panelAbout);
 		}
 		void LinkMyDocsClick(object sender, EventArgs e)
 		{
@@ -1647,6 +1671,7 @@ namespace LLArchiver
 			btnFileHeader.Visible = false;
 			panelFile.Visible = false;
 		}
+
 	}
 	class ListViewItemComparer : IComparer
 	{

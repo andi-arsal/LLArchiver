@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace LLArchiver
@@ -49,49 +50,115 @@ namespace LLArchiver
 		}
 	}
 
-	/// <summary>Animasi ringan: satu timer bersama yang hanya berjalan selama ada animasi.</summary>
+	/// <summary>
+	/// Animasi ringan dengan laju mengikuti refresh monitor (60, 120, 144 Hz, dst). Timer WinForms tidak dipakai
+	/// karena jedanya kasar (sekitar 15 ms) dan tidak teratur. Satu thread latar mengatur tempo, lalu meminta
+	/// thread antarmuka menggambar satu frame; thread itu tidur bila tidak ada animasi.
+	/// </summary>
 	public static class Animator
 	{
 		class Job
 		{
 			public float From, To;
 			public int Ms;
+			public bool Linear;
 			public Stopwatch Watch;
 			public Action<float> Step;
 		}
 
-		static readonly Dictionary<string, Job> jobs = new Dictionary<string, Job>();
-		static Timer timer;
+		[DllImport("winmm.dll")]
+		static extern uint timeBeginPeriod(uint ms);
+		[DllImport("winmm.dll")]
+		static extern uint timeEndPeriod(uint ms);
+		[DllImport("gdi32.dll")]
+		static extern int GetDeviceCaps(IntPtr dc, int index);
+
+		static readonly Dictionary<string, Job> jobs = new Dictionary<string, Job>();   // hanya disentuh thread antarmuka
+		static readonly AutoResetEvent wake = new AutoResetEvent(false);
+		static volatile bool running;
+		static volatile SynchronizationContext ui;
+		static Thread clock;
 
 		/// <summary>Animasikan nilai dari from ke to. Animasi dengan key yang sama menggantikan yang lama.</summary>
 		public static void Run(string key, float from, float to, int ms, Action<float> step)
 		{
-			Job j = new Job();
-			j.From = from; j.To = to; j.Ms = Math.Max(1, ms); j.Step = step;
-			j.Watch = Stopwatch.StartNew();
-			jobs[key] = j;
-			if (timer == null)
-			{
-				timer = new Timer();
-				timer.Interval = 15;
-				timer.Tick += Tick;
-			}
-			timer.Start();
+			Start(key, from, to, ms, false, step);
 		}
 
-		static void Tick(object sender, EventArgs e)
+		/// <summary>Seperti Run, tetapi memberikan waktu mentah 0..1 (pemanggil memakai kurva sendiri).</summary>
+		public static void RunLinear(string key, int ms, Action<float> step)
+		{
+			Start(key, 0f, 1f, ms, true, step);
+		}
+
+		static void Start(string key, float from, float to, int ms, bool linear, Action<float> step)
+		{
+			Job j = new Job();
+			j.From = from; j.To = to; j.Ms = Math.Max(1, ms); j.Linear = linear; j.Step = step;
+			j.Watch = Stopwatch.StartNew();
+			jobs[key] = j;
+			ui = SynchronizationContext.Current;
+			if (clock == null)
+			{
+				clock = new Thread(ClockLoop);
+				clock.IsBackground = true;
+				clock.Start();
+			}
+			running = true;
+			wake.Set();
+		}
+
+		static void ClockLoop()
+		{
+			Stopwatch time = Stopwatch.StartNew();
+			while (true)
+			{
+				wake.WaitOne();
+				timeBeginPeriod(1);   // Sleep akurat 1 ms, hanya selama ada animasi
+				double period = 1000.0 / RefreshRate();
+				double next = time.Elapsed.TotalMilliseconds;
+				while (running)
+				{
+					try { ui.Send(Tick, null); }   // menunggu selesai: frame tidak menumpuk
+					catch (Exception) { running = false; }
+					next += period;
+					double now = time.Elapsed.TotalMilliseconds;
+					if (next < now + 2) next = now + 2;   // tertinggal: beri waktu antarmuka menggambar, jangan mengejar
+					while (time.Elapsed.TotalMilliseconds < next - 0.5) Thread.Sleep(1);
+				}
+				timeEndPeriod(1);
+			}
+		}
+
+		static int RefreshRate()
+		{
+			try
+			{
+				using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+				{
+					IntPtr dc = g.GetHdc();
+					int hz = GetDeviceCaps(dc, 116);   // VREFRESH
+					g.ReleaseHdc(dc);
+					if (hz > 30) return Math.Min(hz, 240);
+				}
+			}
+			catch (Exception) { }
+			return 60;
+		}
+
+		static void Tick(object state)
 		{
 			foreach (KeyValuePair<string, Job> kv in new List<KeyValuePair<string, Job>>(jobs))
 			{
 				Job j = kv.Value;
 				float t = Math.Min(1f, j.Watch.ElapsedMilliseconds / (float)j.Ms);
-				float k = 1f - (1f - t) * (1f - t) * (1f - t);   // ease-out cubic
+				float k = j.Linear ? t : 1f - (1f - t) * (1f - t) * (1f - t);   // ease-out cubic
 				try { j.Step(j.From + (j.To - j.From) * k); }
 				catch (ObjectDisposedException) { t = 1f; }
 				Job current;
 				if (t >= 1f && jobs.TryGetValue(kv.Key, out current) && current == j) jobs.Remove(kv.Key);
 			}
-			if (jobs.Count == 0) timer.Stop();
+			if (jobs.Count == 0) running = false;
 		}
 	}
 
@@ -129,10 +196,17 @@ namespace LLArchiver
 		public static Color Disabled { get { return dark ? Color.FromArgb(105, 105, 105) : Color.FromArgb(160, 160, 160); } }
 		public static Color ErrorBack { get { return dark ? Color.FromArgb(100, 35, 35) : Color.MistyRose; } }
 
+		// title bar: hitam OLED (gelap) atau emas (terang)
+		public static Color TitleBar { get { return dark ? Color.Black : Highlight; } }
+		public static Color TitleText { get { return dark ? Highlight : Color.Black; } }
+
 		// ---------- font ----------
 		public static readonly Font UiFont = new Font("Segoe UI", 9.5f);
 		public static readonly Font LinkFont = new Font("Segoe UI", 10f);
 		public static readonly Font HeaderFont = new Font(HasFamily("Segoe UI Semilight") ? "Segoe UI Semilight" : "Segoe UI", 12f);
+
+		// ikon: Segoe Fluent Icons (Windows 11), cadangan Segoe MDL2 Assets (Windows 10)
+		public static readonly Font IconFont = new Font(HasFamily("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 12f);
 
 		static bool HasFamily(string name)
 		{
@@ -167,9 +241,9 @@ namespace LLArchiver
 			{
 				int v = dark ? 1 : 0;
 				if (DwmSetWindowAttribute(f.Handle, 20, ref v, 4) != 0) DwmSetWindowAttribute(f.Handle, 19, ref v, 4);
-				// Windows 11: warna judul disamakan dengan tema (menggantikan warna aksen sistem)
-				int caption = ColorTranslator.ToWin32(Side);
-				int captionText = ColorTranslator.ToWin32(Text);
+				// Dark memakai hitam OLED; light memakai latar emas dengan teks hitam.
+				int caption = ColorTranslator.ToWin32(TitleBar);
+				int captionText = ColorTranslator.ToWin32(TitleText);
 				DwmSetWindowAttribute(f.Handle, 35, ref caption, 4);
 				DwmSetWindowAttribute(f.Handle, 36, ref captionText, 4);
 				// paksa bingkai digambar ulang
@@ -193,6 +267,9 @@ namespace LLArchiver
 		public static void HookList(ListView list)
 		{
 			list.BorderStyle = BorderStyle.None;
+			// penggambaran ganda: daftar tidak berkedip saat ukurannya dianimasikan
+			typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+				.SetValue(list, true, null);
 			HeaderTextColor header = new HeaderTextColor();
 			list.HandleCreated += delegate
 			{
@@ -313,6 +390,16 @@ namespace LLArchiver
 			}
 		}
 
+		// tombol "lainnya" saat toolbar tidak muat: gambar bawaan terlalu terang untuk tema gelap
+		protected override void OnRenderOverflowButtonBackground(ToolStripItemRenderEventArgs e)
+		{
+			Rectangle r = new Rectangle(Point.Empty, e.Item.Size);
+			using (SolidBrush b = new SolidBrush(e.Item.Pressed ? Theme.Pressed : e.Item.Selected ? Theme.Hover : Theme.Side))
+				e.Graphics.FillRectangle(b, r);
+			TextRenderer.DrawText(e.Graphics, "»", Theme.UiFont, r, Theme.Text,
+				TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+		}
+
 		protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
 		{
 			if (!e.Item.Enabled || !(e.Item.Selected || e.Item.Pressed)) return;
@@ -339,6 +426,7 @@ namespace LLArchiver
 		class State
 		{
 			public int Id;
+			public string Icon;
 			public float Hover, Open;
 			public bool IsOpen;
 		}
@@ -346,9 +434,13 @@ namespace LLArchiver
 		static readonly Dictionary<Button, State> states = new Dictionary<Button, State>();
 		static int nextId;
 
-		public static void Hook(Button b)
+		/// <summary>Lebar header yang terlihat selama sidebar dianimasikan (0 = seluruh lebar tombol).</summary>
+		public static int VisibleWidth;
+
+		public static void Hook(Button b, string icon)
 		{
 			State s = new State();
+			s.Icon = icon;
 			s.Id = ++nextId;
 			states[b] = s;
 			b.FlatStyle = FlatStyle.Flat;
@@ -384,7 +476,15 @@ namespace LLArchiver
 				g.FillRectangle(br, 0, 0, (int)Math.Round(Dpi.S(4) * Math.Max(s.Hover, s.Open)), r.Height);
 			using (Pen p = new Pen(Theme.Border)) g.DrawLine(p, 0, r.Bottom - 1, r.Right, r.Bottom - 1);
 
-			Rectangle tr = new Rectangle(Dpi.S(11), 0, r.Width - Dpi.S(40), r.Height);
+			// saat diciutkan ikon bergeser halus ke tengah deretan
+			int seen = VisibleWidth > 0 ? VisibleWidth : r.Width;
+			float narrow = Math.Max(0f, Math.Min(1f, (Dpi.S(200) - seen) / (float)Dpi.S(124)));
+			int iconX = (int)Math.Round(Dpi.S(4) + narrow * Dpi.S(14));
+			TextRenderer.DrawText(g, s.Icon, Theme.IconFont, new Rectangle(iconX, 0, Dpi.S(40), r.Height), fore,
+				TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+			if (r.Width < Dpi.S(100)) return;   // diciutkan: hanya ikon
+
+			Rectangle tr = new Rectangle(iconX + Dpi.S(40), 0, r.Width - Dpi.S(72), r.Height);
 			TextRenderer.DrawText(g, b.Text, Theme.HeaderFont, tr, fore,
 				TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
 
@@ -400,11 +500,9 @@ namespace LLArchiver
 		}
 	}
 
-	/// <summary>TabControl datar bergaya Metro: garis aksen bergeser halus ke tab aktif. Tab pertama tidak bisa ditutup.</summary>
+	/// <summary>Strip tab title bar bergaya Firefox. Tab pertama tidak bisa ditutup.</summary>
 	public class MetroTabControl : TabControl
 	{
-		float lineX, lineW;
-		bool lineReady;
 		int hoverTab = -1;
 		bool hoverClose;
 
@@ -413,7 +511,64 @@ namespace LLArchiver
 			SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
 				ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 			SizeMode = TabSizeMode.Fixed;
-			ItemSize = new Size(Dpi.S(160), Dpi.S(32));
+			ItemSize = new Size(Dpi.S(176), Dpi.S(36));
+		}
+
+		int reservedRight;
+		bool fitting;
+		/// <summary>Lebar di ujung kanan strip yang tidak boleh ditempati tab (tombol jendela).</summary>
+		public int ReservedRight
+		{
+			get { return reservedRight; }
+			set { reservedRight = value; FitTabs(); }
+		}
+
+		// tab menyempit bila banyak, agar tidak menabrak tombol jendela
+		void FitTabs()
+		{
+			// mengubah ItemSize membuat TabControl mengubah ukurannya sendiri sesaat -> cegah rekursi
+			if (fitting || TabCount == 0) return;
+			int w = Math.Max(Dpi.S(36), Math.Min(Dpi.S(176), (Width - reservedRight - Dpi.S(4)) / TabCount));
+			if (ItemSize.Width == w) return;
+			fitting = true;
+			try { ItemSize = new Size(w, ItemSize.Height); }
+			finally { fitting = false; }
+			Invalidate();
+		}
+
+		protected override void OnControlAdded(ControlEventArgs e)
+		{
+			base.OnControlAdded(e);
+			FitTabs();
+		}
+
+		protected override void OnResize(EventArgs e)
+		{
+			base.OnResize(e);
+			FitTabs();
+		}
+
+		bool InEmptyStrip(Point p)
+		{
+			if (TabCount == 0 || p.Y >= GetTabRect(0).Bottom) return false;
+			for (int i = 0; i < TabCount; i++) if (GetTabRect(i).Contains(p)) return false;
+			return true;
+		}
+
+		bool InResizeZone(Point p)
+		{
+			Form f = FindForm();
+			return f != null && f.WindowState == FormWindowState.Normal && p.Y < WindowChrome.ResizeZone;
+		}
+
+		protected override void OnMouseDown(MouseEventArgs e)
+		{
+			if (e.Button == MouseButtons.Left)
+			{
+				int hit = InResizeZone(e.Location) ? WindowChrome.HTTOP : InEmptyStrip(e.Location) ? WindowChrome.HTCAPTION : 0;
+				if (hit != 0) { WindowChrome.NonClientMouseDown(FindForm(), hit, e.Clicks); return; }
+			}
+			base.OnMouseDown(e);
 		}
 
 		public Rectangle CloseRect(int index)
@@ -423,32 +578,17 @@ namespace LLArchiver
 			return new Rectangle(r.Right - sz - Dpi.S(5), r.Top + (r.Height - sz) / 2, sz, sz);
 		}
 
-		void MoveLine(bool animate)
-		{
-			if (SelectedIndex < 0 || SelectedIndex >= TabCount || !IsHandleCreated) return;
-			Rectangle r = GetTabRect(SelectedIndex);
-			if (!animate || !lineReady) { lineX = r.X; lineW = r.Width; lineReady = true; Invalidate(); return; }
-			float x0 = lineX, w0 = lineW;
-			Animator.Run("tabline" + Handle, 0f, 1f, 200, delegate(float t)
-			{
-				if (IsDisposed) return;
-				lineX = x0 + (r.X - x0) * t;
-				lineW = w0 + (r.Width - w0) * t;
-				Invalidate();
-			});
-		}
-
 		protected override void OnSelectedIndexChanged(EventArgs e)
 		{
-			MoveLine(true);
 			base.OnSelectedIndexChanged(e);
+			Invalidate();
 		}
 
 		protected override void OnControlRemoved(ControlEventArgs e)
 		{
 			base.OnControlRemoved(e);
 			hoverTab = -1;
-			if (IsHandleCreated) BeginInvoke((MethodInvoker)delegate { MoveLine(true); });
+			if (IsHandleCreated) BeginInvoke((MethodInvoker)delegate { FitTabs(); Invalidate(); });
 		}
 
 		protected override void OnMouseMove(MouseEventArgs e)
@@ -456,12 +596,14 @@ namespace LLArchiver
 			int t = -1;
 			for (int i = 0; i < TabCount; i++) if (GetTabRect(i).Contains(e.Location)) { t = i; break; }
 			bool c = t > 0 && CloseRect(t).Contains(e.Location);
+			Cursor = InResizeZone(e.Location) ? Cursors.SizeNS : Cursors.Default;
 			if (t != hoverTab || c != hoverClose) { hoverTab = t; hoverClose = c; Invalidate(); }
 			base.OnMouseMove(e);
 		}
 
 		protected override void OnMouseLeave(EventArgs e)
 		{
+			Cursor = Cursors.Default;
 			if (hoverTab != -1) { hoverTab = -1; hoverClose = false; Invalidate(); }
 			base.OnMouseLeave(e);
 		}
@@ -469,38 +611,61 @@ namespace LLArchiver
 		protected override void OnPaint(PaintEventArgs e)
 		{
 			Graphics g = e.Graphics;
-			g.Clear(Theme.Window);
+			g.Clear(Theme.Surface);
 			if (TabCount == 0) return;
-			if (!lineReady) MoveLine(false);
+			Rectangle first = GetTabRect(0);
+			using (SolidBrush band = new SolidBrush(Theme.TitleBar)) g.FillRectangle(band, 0, 0, ClientSize.Width, first.Bottom);
+			using (Pen separator = new Pen(Theme.Border)) g.DrawLine(separator, 0, first.Bottom - 1, ClientSize.Width, first.Bottom - 1);
 
-			for (int i = 0; i < TabCount; i++)
+			for (int pass = 0; pass < 2; pass++)
 			{
-				Rectangle r = GetTabRect(i);
-				bool selected = i == SelectedIndex;
-				Color back = selected ? Theme.Surface : (i == hoverTab ? Theme.Hover : Theme.Window);
-				using (SolidBrush b = new SolidBrush(back)) g.FillRectangle(b, r);
-
-				bool closable = i > 0;
-				Rectangle tr = new Rectangle(r.Left + Dpi.S(10), r.Top, r.Width - Dpi.S(18) - (closable ? Dpi.S(22) : 0), r.Height);
-				TextRenderer.DrawText(g, TabPages[i].Text, Font, tr, selected ? Theme.Text : Theme.SubText,
-					TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-
-				if (!closable) continue;
-				Rectangle c = CloseRect(i);
-				bool hot = i == hoverTab && hoverClose;
-				if (hot) using (SolidBrush b = new SolidBrush(Color.FromArgb(232, 17, 35))) g.FillRectangle(b, c);
-				g.SmoothingMode = SmoothingMode.AntiAlias;
-				using (Pen p = new Pen(hot ? Color.White : Theme.SubText, Math.Max(1.4f, Dpi.Factor * 1.2f)))
+				for (int i = 0; i < TabCount; i++)
 				{
-					int m = Dpi.S(5);
-					g.DrawLine(p, c.Left + m, c.Top + m, c.Right - m, c.Bottom - m);
-					g.DrawLine(p, c.Right - m, c.Top + m, c.Left + m, c.Bottom - m);
-				}
-				g.SmoothingMode = SmoothingMode.Default;
-			}
+					bool selected = i == SelectedIndex;
+					if (selected != (pass == 1)) continue;
+					Rectangle r = GetTabRect(i);
+					r.Inflate(-Dpi.S(2), 0);
+					using (GraphicsPath shape = FirefoxTabShape(r, Dpi.S(8)))
+					using (SolidBrush b = new SolidBrush(selected ? Theme.Surface : (i == hoverTab ? Theme.Hover : Theme.SidePanel)))
+					using (Pen outline = new Pen(Theme.Border))
+					{
+						g.FillPath(b, shape);
+						g.DrawPath(outline, shape);
+					}
 
-			using (SolidBrush b = new SolidBrush(Theme.IsDark ? Theme.Highlight : Theme.Accent))
-				g.FillRectangle(b, lineX, GetTabRect(0).Bottom - Dpi.S(3), lineW, Dpi.S(3));
+					bool closable = i > 0;
+					Rectangle tr = new Rectangle(r.Left + Dpi.S(11), r.Top, r.Width - Dpi.S(20) - (closable ? Dpi.S(24) : 0), r.Height);
+					TextRenderer.DrawText(g, TabPages[i].Text, Font, tr, selected ? Theme.Text : Theme.SubText,
+						TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+
+					if (!closable) continue;
+					Rectangle c = CloseRect(i);
+					bool hot = i == hoverTab && hoverClose;
+					if (hot) using (SolidBrush b = new SolidBrush(Color.FromArgb(232, 17, 35))) g.FillEllipse(b, c);
+					g.SmoothingMode = SmoothingMode.AntiAlias;
+					using (Pen p = new Pen(hot ? Color.White : Theme.SubText, Math.Max(1.4f, Dpi.Factor * 1.2f)))
+					{
+						int m = Dpi.S(5);
+						g.DrawLine(p, c.Left + m, c.Top + m, c.Right - m, c.Bottom - m);
+						g.DrawLine(p, c.Right - m, c.Top + m, c.Left + m, c.Bottom - m);
+					}
+					g.SmoothingMode = SmoothingMode.Default;
+				}
+			}
+		}
+
+		static GraphicsPath FirefoxTabShape(Rectangle r, int radius)
+		{
+			GraphicsPath p = new GraphicsPath();
+			if (r.Width <= radius * 2 || r.Height <= radius) { p.AddRectangle(r); return p; }
+			p.StartFigure();
+			p.AddLine(r.Left, r.Bottom, r.Left, r.Top + radius);
+			p.AddArc(r.Left, r.Top, radius * 2, radius * 2, 180, 90);
+			p.AddLine(r.Left + radius, r.Top, r.Right - radius, r.Top);
+			p.AddArc(r.Right - radius * 2, r.Top, radius * 2, radius * 2, 270, 90);
+			p.AddLine(r.Right, r.Top + radius, r.Right, r.Bottom);
+			p.CloseFigure();
+			return p;
 		}
 	}
 }

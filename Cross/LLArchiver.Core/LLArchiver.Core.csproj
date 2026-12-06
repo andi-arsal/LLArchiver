@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mesin arsip lintas-platform (Linux, macOS, Windows). Kode sumber DITAUTKAN dari proyek WinForms, bukan disalin. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LLArchiver</RootNamespace>
+    <AssemblyName>LLArchiver.Core</AssemblyName>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS0168;CS0219;CS8632;SYSLIB0041;SYSLIB0060</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Archives\ArchiveCore.cs" />
+    <Compile Include="..\..\Archives\ExternalProvider.cs" />
+    <Compile Include="..\..\Archives\LlaArchive.cs" />
+    <Compile Include="..\..\Archives\LlaCrypto.cs" />
+    <Compile Include="..\..\Archives\ZipProvider.cs" />
+    <Compile Include="..\..\UI\Loc.cs" />
+    <Compile Include="Shims.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="SharpCompress" Version="0.38.0" />
+  </ItemGroup>
+</Project>
