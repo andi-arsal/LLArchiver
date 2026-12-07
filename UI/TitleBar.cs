@@ -33,6 +33,7 @@ namespace LLArchiver
 	class CaptionButtons : Control
 	{
 		int hover = -1, down = -1;
+		static readonly Font glyphFont = new Font(Theme.IconFont.FontFamily, 7.5f);
 
 		public CaptionButtons()
 		{
@@ -155,29 +156,9 @@ namespace LLArchiver
 					if (i == 2) fore = Color.White;
 					using (SolidBrush b = new SolidBrush(back)) g.FillRectangle(b, r);
 				}
-				int s = Dpi.S(10);
-				int x = r.Left + (r.Width - s) / 2, y = r.Top + (r.Height - s) / 2;
-				using (Pen p = new Pen(fore, Math.Max(1f, Dpi.Factor)))
-				{
-					if (i == 0) g.DrawLine(p, x, y + s / 2, x + s, y + s / 2);
-					else if (i == 1)
-					{
-						if (!maximized) g.DrawRectangle(p, x, y, s, s);
-						else
-						{
-							int o = Dpi.S(2);
-							g.DrawRectangle(p, x, y + o, s - o, s - o);
-							g.DrawLines(p, new Point[] { new Point(x + o, y + o), new Point(x + o, y), new Point(x + s, y), new Point(x + s, y + s - o), new Point(x + s - o, y + s - o) });
-						}
-					}
-					else
-					{
-						g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-						g.DrawLine(p, x, y, x + s, y + s);
-						g.DrawLine(p, x + s, y, x, y + s);
-						g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.Default;
-					}
-				}
+				string glyph = i == 0 ? "" : i == 1 ? (maximized ? "" : "") : "";
+				TextRenderer.DrawText(g, glyph, glyphFont, r, fore,
+					TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
 			}
 		}
 	}

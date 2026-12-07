@@ -561,14 +561,35 @@ namespace LLArchiver
 			return f != null && f.WindowState == FormWindowState.Normal && p.Y < WindowChrome.ResizeZone;
 		}
 
-		protected override void OnMouseDown(MouseEventArgs e)
+		// TabControl asli menangani klik mouse di strip-nya sendiri, sehingga OnMouseDown tidak andal
+		// untuk area kosong di antara tab dan tombol jendela. Cegat langsung di WndProc.
+		protected override void WndProc(ref Message m)
 		{
-			if (e.Button == MouseButtons.Left)
+			const int WM_LBUTTONDOWN = 0x201, WM_LBUTTONDBLCLK = 0x203, WM_NCHITTEST = 0x84, HTCLIENT = 1;
+			if (m.Msg == WM_NCHITTEST)
 			{
-				int hit = InResizeZone(e.Location) ? WindowChrome.HTTOP : InEmptyStrip(e.Location) ? WindowChrome.HTCAPTION : 0;
-				if (hit != 0) { WindowChrome.NonClientMouseDown(FindForm(), hit, e.Clicks); return; }
+				// SysTabControl32 membalas HTTRANSPARENT di strip kosong, sehingga klik lari ke panel di bawahnya
+				base.WndProc(ref m);
+				if (m.Result == (IntPtr)(-1))
+				{
+					long h = m.LParam.ToInt64();
+					Point sp = PointToClient(new Point((short)(h & 0xFFFF), (short)((h >> 16) & 0xFFFF)));
+					if (InResizeZone(sp) || InEmptyStrip(sp)) m.Result = (IntPtr)HTCLIENT;
+				}
+				return;
 			}
-			base.OnMouseDown(e);
+			if (m.Msg == WM_LBUTTONDOWN || m.Msg == WM_LBUTTONDBLCLK)
+			{
+				long l = m.LParam.ToInt64();
+				Point p = new Point((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF));
+				int hit = InResizeZone(p) ? WindowChrome.HTTOP : InEmptyStrip(p) ? WindowChrome.HTCAPTION : 0;
+				if (hit != 0)
+				{
+					WindowChrome.NonClientMouseDown(FindForm(), hit, m.Msg == WM_LBUTTONDBLCLK ? 2 : 1);
+					return;
+				}
+			}
+			base.WndProc(ref m);
 		}
 
 		public Rectangle CloseRect(int index)
