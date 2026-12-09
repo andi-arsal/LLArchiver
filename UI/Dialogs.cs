@@ -135,7 +135,7 @@ namespace LLArchiver
 			lblWarn.SetBounds(12, 150 + extra, 456, 68);
 			lblWarn.ForeColor = Color.Firebrick;
 			lblWarn.Visible = false;
-			lblWarn.Text = "\u26A0 " + Loc.T("PERINGATAN: Metode Ekstrem memakai kompresi LZMA dengan kamus besar. Penggunaan CPU akan penuh dan RAM naik tajam (ratusan MB pada versi 32-bit), dan proses jauh lebih lambat. Rasio ekstrem hanya tercapai pada data yang sangat berulang.");
+			lblWarn.Text = "\u26A0 " + Loc.T("PERINGATAN: Metode Ekstrem memakai kompresi LZMA dengan kamus besar. Penggunaan CPU akan penuh dan RAM naik tajam (ratusan MB hingga beberapa GB pada kamus 256 MB ke atas), dan proses jauh lebih lambat. Rasio ekstrem hanya tercapai pada data yang sangat berulang.");
 			f.Controls.Add(lblWarn);
 
 			lblPwd = DialogHelper.Lbl(Loc.T("Password (opsional):"), 12, 158 + extra, 200);

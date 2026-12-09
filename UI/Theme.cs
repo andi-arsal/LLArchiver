@@ -578,6 +578,15 @@ namespace LLArchiver
 				}
 				return;
 			}
+			if (m.Msg == 0x205)   // WM_RBUTTONUP: klik kanan di strip kosong -> menu sistem Windows
+			{
+				long r = m.LParam.ToInt64();
+				if (InEmptyStrip(new Point((short)(r & 0xFFFF), (short)((r >> 16) & 0xFFFF))))
+				{
+					WindowChrome.ShowSystemMenu(FindForm());
+					return;
+				}
+			}
 			if (m.Msg == WM_LBUTTONDOWN || m.Msg == WM_LBUTTONDBLCLK)
 			{
 				long l = m.LParam.ToInt64();

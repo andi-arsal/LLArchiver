@@ -915,6 +915,12 @@ namespace LLArchiver
 
 		void TabsMouseDown(object sender, MouseEventArgs e)
 		{
+			if (e.Button == MouseButtons.Right)
+			{
+				for (int i = 0; i < tabs.TabPages.Count; i++)
+					if (tabs.GetTabRect(i).Contains(e.Location)) { ShowTabMenu(tabs.TabPages[i], e.Location); return; }
+				return;
+			}
 			for (int i = 1; i < tabs.TabPages.Count; i++)
 			{
 				if (!tabs.GetTabRect(i).Contains(e.Location)) continue;
@@ -1012,6 +1018,29 @@ namespace LLArchiver
 			page.Controls.Add(view);
 			tabs.TabPages.Add(page);
 			tabs.SelectedTab = page;
+		}
+
+		// Menu klik kanan pada tab: tab arsip = Segarkan + Tutup Tab; tab Pengelola File = Segarkan saja.
+		void ShowTabMenu(TabPage page, Point where)
+		{
+			ContextMenuStrip m = new ContextMenuStrip();
+			ArchiveView v = page.Tag as ArchiveView;
+			if (v != null)
+			{
+				m.Items.Add(new ToolStripMenuItem(Loc.T("Segarkan"), null, delegate { v.RefreshView(); }));
+				m.Items.Add(new ToolStripMenuItem(Loc.T("Tutup Tab"), null, delegate { CloseArchiveTab(page); }));
+			}
+			else
+			{
+				m.Items.Add(new ToolStripMenuItem(Loc.T("Segarkan"), null, delegate { RefreshFileManager(); }));
+			}
+			m.Show(tabs, where);
+		}
+
+		void RefreshFileManager()
+		{
+			if (!string.IsNullOrEmpty(currentPath) && Directory.Exists(currentPath)) LoadDirectory(currentPath);
+			else if (location == MyComputerKey) LoadDrives();
 		}
 
 		void CloseArchiveTab(TabPage page)

@@ -16,8 +16,8 @@
     <TargetFrameworkProfile />
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Platform)' == 'AnyCPU' ">
-    <!-- Debug dan Release sama-sama 32-bit (x86) -->
-    <PlatformTarget>x86</PlatformTarget>
+    <!-- Debug dan Release sama-sama 64-bit (x64) -->
+    <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <OutputPath>bin\Debug\</OutputPath>

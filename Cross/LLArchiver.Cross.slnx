@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="LLArchiver.App/LLArchiver.App.csproj" />
+  <Project Path="LLArchiver.Core/LLArchiver.Core.csproj" />
+  <Project Path="LLArchiver.Desktop/LLArchiver.Desktop.csproj" />
+</Solution>

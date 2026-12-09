@@ -298,6 +298,8 @@ namespace LLArchiver
 			UpdateButtons();
 		}
 
+		public void RefreshView() { ReloadView(); }
+
 		void ReloadView()
 		{
 			string f = currentFolder;

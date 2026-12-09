@@ -18,6 +18,25 @@ namespace LLArchiver
 
 		public static int ResizeZone { get { return Dpi.S(5); } }
 
+		[DllImport("user32.dll")]
+		static extern IntPtr GetSystemMenu(IntPtr hwnd, bool revert);
+		[DllImport("user32.dll")]
+		static extern int TrackPopupMenu(IntPtr menu, int flags, int x, int y, int reserved, IntPtr hwnd, IntPtr rect);
+		[DllImport("user32.dll")]
+		static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+
+		/// <summary>Tampilkan menu sistem bawaan Windows (Restore, Move, Size, Minimize, Maximize, Close) di posisi kursor.</summary>
+		public static void ShowSystemMenu(Form f)
+		{
+			if (f == null) return;
+			const int TPM_RETURNCMD = 0x100, TPM_RIGHTBUTTON = 0x2, WM_SYSCOMMAND = 0x112;
+			IntPtr menu = GetSystemMenu(f.Handle, false);
+			if (menu == IntPtr.Zero) return;
+			Point p = Cursor.Position;
+			int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.X, p.Y, 0, f.Handle, IntPtr.Zero);
+			if (cmd != 0) PostMessage(f.Handle, WM_SYSCOMMAND, (IntPtr)cmd, IntPtr.Zero);
+		}
+
 		/// <summary>Teruskan klik pada area kosong ke Windows: geser, snap, klik ganda = maximize, atau ubah ukuran.</summary>
 		public static void NonClientMouseDown(Form f, int hit, int clicks)
 		{
@@ -230,6 +249,12 @@ namespace LLArchiver
 			if (e.Button == MouseButtons.Left && tabs != null && ToggleRect.Contains(e.Location)) { SetToggleHover(false); ToggleSidebar(); return; }
 			int hit = TitleHit(e.Location);
 			if (hit != 0 && e.Button == MouseButtons.Left) WindowChrome.NonClientMouseDown(this, hit, e.Clicks);
+		}
+
+		protected override void OnMouseUp(MouseEventArgs e)
+		{
+			base.OnMouseUp(e);
+			if (e.Button == MouseButtons.Right && tabs != null && TitleHit(e.Location) != 0) WindowChrome.ShowSystemMenu(this);
 		}
 
 		protected override void OnMouseMove(MouseEventArgs e)

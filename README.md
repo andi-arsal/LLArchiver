@@ -38,7 +38,7 @@
 
 ## Unduh dan Instal
 
-Unduh installer dari **[llarchiver.puter.site](https://llarchiver.puter.site/)**, lalu jalankan `LLArchiver-Setup.exe`.
+Unduh installer dari **[llarchiver.puter.site](https://llarchiver.puter.site/)**, lalu jalankan `LLArchiver-Setup-x64.exe` (Windows 64-bit) atau `LLArchiver-Setup-x86.exe` (Windows 32-bit). Situs memilihkan versi yang sesuai secara otomatis.
 
 **Kebutuhan sistem:** Windows 10 atau lebih baru. Windows 7 SP1 dan 8.1 juga bisa dipakai selama .NET Framework 4.7.2 terpasang.
 

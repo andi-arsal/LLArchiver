@@ -123,6 +123,7 @@ namespace LLArchiver
 			P("Buka Arsip", "Open Archive");
 			P("Arsip Baru", "New Archive");
 			P("Segarkan", "Refresh");
+			P("Tutup Tab", "Close Tab");
 			P("Bahasa / Language", "Bahasa / Language");
 			P("Properti", "Properties");
 			P("Hapus", "Delete");
@@ -297,8 +298,8 @@ namespace LLArchiver
 
 			// ---------- metode Ekstrem ----------
 			P("Ekstrem", "Extreme");
-			P("PERINGATAN: Metode Ekstrem memakai kompresi LZMA dengan kamus besar. Penggunaan CPU akan penuh dan RAM naik tajam (ratusan MB pada versi 32-bit), dan proses jauh lebih lambat. Rasio ekstrem hanya tercapai pada data yang sangat berulang.",
-				"WARNING: The Extreme method uses LZMA with a large dictionary. CPU will be maxed out, RAM usage rises sharply (hundreds of MB on the 32-bit build), and the process will be much slower. Extreme ratios are only reached on highly repetitive data.");
+			P("PERINGATAN: Metode Ekstrem memakai kompresi LZMA dengan kamus besar. Penggunaan CPU akan penuh dan RAM naik tajam (ratusan MB hingga beberapa GB pada kamus 256 MB ke atas), dan proses jauh lebih lambat. Rasio ekstrem hanya tercapai pada data yang sangat berulang.",
+				"WARNING: The Extreme method uses LZMA with a large dictionary. CPU will be maxed out, RAM usage rises sharply (hundreds of MB up to several GB with 256 MB+ dictionaries), and the process will be much slower. Extreme ratios are only reached on highly repetitive data.");
 
 			// ---------- lain-lain ----------
 			P(" | terenkripsi", " | encrypted");
