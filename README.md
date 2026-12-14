@@ -25,7 +25,8 @@
 - **Create and modify archives** in ZIP and LLARCHIVE (`.llarchive`), including adding and deleting entries.
 - **Open and extract** RAR, 7z, TAR, GZ, TGZ, BZ2, XZ, and LZ (read-only).
 - **Compression levels:** Store, Fast, Normal, Best, and Extreme (LLARCHIVE only).
-- **Solid archives** for a better ratio on many similar files.
+- **Solid archives** (ZIP and LLARCHIVE) for a better ratio on many similar files. A solid ZIP wraps everything in one LZMA entry, so other apps see a single `LLArchiver.solid.zip` that must be extracted again.
+- **Custom dictionary size** for ZIP and LLARCHIVE, from 64 KB to 512 MB (up to 256 MB on Linux and macOS, 128 MB on 32-bit Windows). A ZIP with a chosen dictionary uses LZMA, which Windows Explorer cannot extract.
 - **LLACC compression** for 24-bit BMP images (LLARCHIVE only, Windows only).
 - **AES-256 encryption** for LLARCHIVE, with file names encrypted as well.
 - **Explorer context menu** (installed by the Windows installer): *Extract here*, *Extract to...*, and *Add to .llarchive archive*.

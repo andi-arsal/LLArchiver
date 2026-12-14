@@ -17,6 +17,8 @@
     <Compile Include="..\..\Archives\LlaArchive.cs" />
     <Compile Include="..\..\Archives\LlaCrypto.cs" />
     <Compile Include="..\..\Archives\ZipProvider.cs" />
+    <Compile Include="..\..\Archives\LzmaTools.cs" />
+    <Compile Include="..\..\Archives\ZipLzma.cs" />
     <Compile Include="..\..\UI\Loc.cs" />
     <Compile Include="Shims.cs" />
   </ItemGroup>

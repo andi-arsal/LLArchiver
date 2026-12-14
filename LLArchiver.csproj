@@ -121,6 +121,8 @@
     <Compile Include="Archives\ExternalProvider.cs" />
     <Compile Include="Archives\LlaArchive.cs" />
     <Compile Include="Archives\ZipProvider.cs" />
+    <Compile Include="Archives\LzmaTools.cs" />
+    <Compile Include="Archives\ZipLzma.cs" />
     <Compile Include="UI\ArchiveUi.cs" />
     <Compile Include="UI\PickItemsDialog.cs">
       <SubType>Form</SubType>

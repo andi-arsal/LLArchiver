@@ -92,6 +92,23 @@ namespace LLArchiver.Archives
 		public const int SolidFlag = 0x100;
 		/// <summary>Bit tambahan pada parameter level: kompres gambar BMP 24-bit dengan llacc.dll (hanya LLARCHIVE).</summary>
 		public const int LlaccFlag = 0x200;
+		/// <summary>Posisi ukuran kamus (log2) pada parameter level; 0 = otomatis.</summary>
+		const int DictionaryShift = 16;
+
+		/// <summary>Ukuran kamus (byte, pangkat 2) sebagai bit parameter level; 0 = otomatis.</summary>
+		public static int DictionaryFlag(int bytes)
+		{
+			int log = 0;
+			while (bytes > 1) { bytes >>= 1; log++; }
+			return log << DictionaryShift;
+		}
+
+		/// <summary>Ukuran kamus pilihan pengguna dari parameter level; 0 = otomatis.</summary>
+		public static int DictionaryOf(int level)
+		{
+			int log = (level >> DictionaryShift) & 0x1F;
+			return log == 0 ? 0 : 1 << log;
+		}
 
 		public static string NormalizePath(string p)
 		{

@@ -25,7 +25,8 @@
 - **Buat dan ubah arsip** ZIP serta LLARCHIVE (`.llarchive`), termasuk menambah dan menghapus isinya.
 - **Buka dan ekstrak** RAR, 7z, TAR, GZ, TGZ, BZ2, XZ, dan LZ (hanya baca).
 - **Tingkat kompresi:** Simpan, Cepat, Normal, Terbaik, dan Ekstrem (khusus LLARCHIVE).
-- **Arsip solid** untuk rasio yang lebih baik pada banyak file yang mirip.
+- **Arsip solid** (ZIP dan LLARCHIVE) untuk rasio yang lebih baik pada banyak file yang mirip. ZIP solid membungkus semua file dalam satu entri LZMA, sehingga aplikasi lain hanya melihat satu `LLArchiver.solid.zip` yang harus diekstrak lagi.
+- **Ukuran kamus bisa diatur sendiri** untuk ZIP dan LLARCHIVE, dari 64 KB sampai 512 MB (maksimum 256 MB di Linux dan macOS, 128 MB di Windows 32-bit). ZIP dengan kamus pilihan memakai LZMA, yang tidak bisa diekstrak Windows Explorer.
 - **Kompresi LLACC** untuk gambar BMP 24-bit (khusus LLARCHIVE, hanya Windows).
 - **Enkripsi AES-256** untuk LLARCHIVE, dengan nama file ikut terenkripsi.
 - **Menu klik kanan Explorer** (dipasang oleh installer Windows): *Ekstrak di sini*, *Ekstrak ke...*, dan *Tambahkan ke dalam arsip .llarchive*.

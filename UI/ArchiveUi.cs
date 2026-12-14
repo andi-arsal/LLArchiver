@@ -170,8 +170,10 @@ namespace LLArchiver
 			using (AddDialog dlg = new AddDialog(prov.FilePath, true,
 				prov.FormatName == "ZIP" ? ArchiveFormat.Zip : ArchiveFormat.Llarchive, false))
 			{
+				ZipProvider zipProv = prov as ZipProvider;
+				if (zipProv != null && zipProv.IsSolid) dlg.LockSolid();
 				if (dlg.ShowDialog(owner) != DialogResult.OK) return false;
-				int level = dlg.Level | (dlg.Solid ? ArchiveUtil.SolidFlag : 0) | (dlg.Llacc ? ArchiveUtil.LlaccFlag : 0);
+				int level = dlg.LevelFlags;
 				return RunWithProgress(owner, Loc.T("Menambahkan ke arsip"), total, delegate(OpContext ctx)
 				{
 					prov.Add(items, level, ctx);
@@ -248,7 +250,7 @@ namespace LLArchiver
 					if (items.Count > 0)
 					{
 						IArchiveProvider p = prov;
-						int level = dlg.Level | (dlg.Solid ? ArchiveUtil.SolidFlag : 0) | (dlg.Llacc ? ArchiveUtil.LlaccFlag : 0);
+						int level = dlg.LevelFlags;
 						bool ok = RunWithProgress(owner, Loc.T("Membuat arsip"), total, delegate(OpContext ctx)
 						{
 							p.Add(items, level, ctx);

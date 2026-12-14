@@ -97,7 +97,7 @@ namespace LLArchiver.Archives
 				a.iterations = LlaCrypto.DefaultIterations;
 				LlaCrypto.DeriveKeys(password, a.salt, a.iterations, out a.key, out a.macKey, out a.passwordCheck);
 			}
-			a.Rewrite(delegate(Rec r) { return true; }, new List<AddItem>(), 2, false, false, OpContext.None);
+			a.Rewrite(delegate(Rec r) { return true; }, new List<AddItem>(), 2, 0, false, false, OpContext.None);
 		}
 
 		public string FilePath { get { return path; } }
@@ -600,10 +600,19 @@ namespace LLArchiver.Archives
 			bool solid = (level & ArchiveUtil.SolidFlag) != 0 && (level & 0xFF) > 0;
 			bool llacc = (level & ArchiveUtil.LlaccFlag) != 0 && (level & 0xFF) > 0;
 			if (llacc) LlaccPlugin.Require(null);
+			int dictionary = ArchiveUtil.DictionaryOf(level);
 			level &= 0xFF;
 			HashSet<string> replaced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			foreach (AddItem a in items) replaced.Add(ArchiveUtil.NormalizePath(a.ArchivePath));
-			Rewrite(delegate(Rec r) { return !replaced.Contains(r.Path); }, items, level, solid, llacc, ctx);
+			try
+			{
+				Rewrite(delegate(Rec r) { return !replaced.Contains(r.Path); }, items, level, dictionary, solid, llacc, ctx);
+			}
+			catch (OutOfMemoryException)
+			{
+				if (dictionary == 0) throw;
+				throw LzmaTools.OutOfMemory(dictionary);
+			}
 		}
 
 		public void Delete(IList<string> paths, OpContext ctx)
@@ -615,10 +624,10 @@ namespace LLArchiver.Archives
 				foreach (string p in norm)
 					if (ArchiveUtil.IsUnder(r.Path, p)) return false;
 				return true;
-			}, new List<AddItem>(), 3, false, false, ctx);
+			}, new List<AddItem>(), 3, 0, false, false, ctx);
 		}
 
-		void Rewrite(Func<Rec, bool> keep, IList<AddItem> adds, int level, bool solid, bool llacc, OpContext ctx)
+		void Rewrite(Func<Rec, bool> keep, IList<AddItem> adds, int level, int dictionary, bool solid, bool llacc, OpContext ctx)
 		{
 			string tmp = path + ".~" + Guid.NewGuid().ToString("N").Substring(0, 8);
 			bool exists = File.Exists(path);
@@ -704,7 +713,7 @@ namespace LLArchiver.Archives
 								n.MTicks = SafeUtc(File.GetLastWriteTimeUtc(a.DiskPath));
 								if (!useLlacc || !WriteLlacc(o, a.DiskPath, level, n, ctx))
 									using (FileStream f = new FileStream(a.DiskPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-										WriteEntry(o, f, level, n, ctx);
+										WriteEntry(o, f, level, dictionary, n, ctx);
 								if (secure) n.Mac = LlaCrypto.SegmentMac(macKey, o, n.Offset, n.Packed, ctx);
 							}
 							result.Add(n);
@@ -718,7 +727,7 @@ namespace LLArchiver.Archives
 							foreach (AddItem a in solidAdds)
 								try { hint += new FileInfo(a.DiskPath).Length; } catch (Exception) { }
 
-							SolidWriter sw = new SolidWriter(this, o, level, hint);
+							SolidWriter sw = new SolidWriter(this, o, level, dictionary, hint);
 							try
 							{
 								// anggota lama per blok, berurutan menurut posisi
@@ -806,7 +815,7 @@ namespace LLArchiver.Archives
 			Stream sink;
 			long extra, pos;
 
-			public SolidWriter(LlaArchive owner, Stream o, int level, long totalHint)
+			public SolidWriter(LlaArchive owner, Stream o, int level, int dictionary, long totalHint)
 			{
 				this.owner = owner;
 				startOffset = o.Position;
@@ -823,24 +832,16 @@ namespace LLArchiver.Archives
 				}
 
 				byte[] props = new byte[5];
-				if (level >= 4)
+				if (level >= 4 && dictionary == 0)
 				{
 					// Ekstrem: kamus besar dari plugin LLArchiver.Extreme.dll
 					lz = ExtremePlugin.Create(new NonClosingStream(sink), totalHint, props);
 				}
 				else
 				{
-					// kamus: sebesar total data (dibulatkan ke pangkat 2), dibatasi menurut level
-					int cap, fast;
-					switch (level)
-					{
-						case 1: cap = 4 << 20; fast = 32; break;
-						case 2: cap = 16 << 20; fast = 64; break;
-						default: cap = 64 << 20; fast = 128; break;
-					}
-					int dict = 1 << 16;
-					while (dict < totalHint && dict < cap) dict <<= 1;
-					LzmaStream l = new LzmaStream(new LzmaEncoderProperties(false, dict, fast), false, new NonClosingStream(sink));
+					// kamus: sebesar total data (dibulatkan ke pangkat 2), dibatasi pilihan pengguna atau level
+					LzmaStream l = LzmaTools.Create(new NonClosingStream(sink), totalHint,
+						dictionary > 0 ? dictionary : LzmaTools.AutoCap(level), level, false);
 					Array.Copy(l.Properties, props, 5);
 					lz = l;
 				}
@@ -962,10 +963,11 @@ namespace LLArchiver.Archives
 			return true;
 		}
 
-		void WriteEntry(Stream o, Stream input, int level, Rec rec, OpContext ctx)
+		void WriteEntry(Stream o, Stream input, int level, int dictionary, Rec rec, OpContext ctx)
 		{
 			// level: 0 simpan, 1 cepat, 2 normal, 3 terbaik (Deflate), 4 ekstrem (LZMA kamus besar)
-			rec.Method = (byte)(level <= 0 ? 0 : (level >= 4 ? 2 : 1));
+			// kamus pilihan pengguna selalu memakai LZMA karena kamus Deflate tetap 32 KB
+			rec.Method = (byte)(level <= 0 ? 0 : (level >= 4 || dictionary > 0 ? 2 : 1));
 			rec.Encrypted = encrypted;
 			CountingStream counting = new CountingStream(o);
 			Stream sink = counting;
@@ -996,7 +998,13 @@ namespace LLArchiver.Archives
 					long len = 0;
 					try { if (input.CanSeek) len = input.Length; } catch (Exception) { }
 					byte[] lzProps = new byte[5];
-					lz = ExtremePlugin.Create(new NonClosingStream(sink), len, lzProps);
+					if (dictionary == 0) lz = ExtremePlugin.Create(new NonClosingStream(sink), len, lzProps);
+					else
+					{
+						LzmaStream l = LzmaTools.Create(new NonClosingStream(sink), len, dictionary, level, false);
+						Array.Copy(l.Properties, lzProps, 5);
+						lz = l;
+					}
 					sink.Write(lzProps, 0, lzProps.Length);   // 5 byte properti dekoder
 					sink = lz;
 				}

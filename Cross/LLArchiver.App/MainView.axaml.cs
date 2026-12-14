@@ -283,8 +283,8 @@ namespace LLArchiver.App
 			return tcs.Task;
 		}
 
-		/// <summary>Pilih tingkat kompresi. Hasil -1 = batal.</summary>
-		Task<int> AskLevel(bool lla)
+		/// <summary>Pilih tingkat kompresi, ukuran kamus, dan mode solid. Hasil -1 = batal.</summary>
+		Task<int> AskLevel(bool lla, bool solidLocked)
 		{
 			var tcs = new TaskCompletionSource<int>();
 			var lv = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -294,20 +294,51 @@ namespace LLArchiver.App
 			lv.Items.Add(Tx("Terbaik", "Best"));
 			if (lla) lv.Items.Add(Tx("Ekstrem", "Extreme"));
 			lv.SelectedIndex = 2;
-			var solid = new CheckBox { Content = Tx("Arsip solid (rasio lebih baik)", "Solid archive (better ratio)"), IsChecked = lla, IsVisible = lla };
+			var solid = new CheckBox { Content = Tx("Arsip solid (rasio lebih baik)", "Solid archive (better ratio)"), IsChecked = lla || solidLocked, IsEnabled = !solidLocked };
+			// ukuran kamus dalam byte; 0 = otomatis
+			int[] sizes = { 0, 64 << 10, 1 << 20, 4 << 20, 8 << 20, 16 << 20, 32 << 20, 64 << 20, 128 << 20, 256 << 20 };
+			var dict = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+			foreach (int size in sizes) dict.Items.Add(size == 0 ? Tx("Otomatis", "Automatic") : ArchiveUtil.FormatSize(size));
+			dict.SelectedIndex = 0;
+			var note = Label("");
+			Action updateNote = delegate
+			{
+				int size = sizes[Math.Max(0, dict.SelectedIndex)];
+				string text = "";
+				if (!lla && solid.IsChecked == true)
+					text = Tx("ZIP solid: aplikasi lain hanya melihat satu file " + ZipProvider.SolidName + " yang harus diekstrak lagi.",
+						"Solid ZIP: other apps only see a single " + ZipProvider.SolidName + " file that must be extracted again.");
+				else if (!lla && size > 0)
+					text = Tx("ZIP dengan kamus memakai LZMA; tidak semua aplikasi bisa membukanya.",
+						"ZIP with a dictionary uses LZMA; not every app can open it.");
+				if (size > 0)
+					text += (text.Length > 0 ? " " : "") + Tx("RAM saat kompresi bisa sampai sekitar ", "Compression may use RAM up to about ") + ArchiveUtil.FormatSize(size * 11L) + ".";
+				note.Text = text;
+				note.IsVisible = text.Length > 0;
+			};
+			dict.SelectionChanged += delegate { updateNote(); };
+			solid.IsCheckedChanged += delegate { updateNote(); };
+			updateNote();
 			var ok = Btn(Tx("Tambahkan", "Add"), true);
 			var cancel = Btn(Tx("Batal", "Cancel"), false);
 			ok.Click += delegate
 			{
 				int level = lv.SelectedIndex;
-				if (lla && solid.IsChecked == true && level > 0) level |= ArchiveUtil.SolidFlag;
+				if (level > 0)
+				{
+					if (solid.IsChecked == true) level |= ArchiveUtil.SolidFlag;
+					level |= ArchiveUtil.DictionaryFlag(sizes[Math.Max(0, dict.SelectedIndex)]);
+				}
 				HideCard(); tcs.TrySetResult(level);
 			};
 			cancel.Click += delegate { HideCard(); tcs.TrySetResult(-1); };
 			var p = new StackPanel { Spacing = 10 };
 			p.Children.Add(Label(Tx("Tingkat kompresi", "Compression level"), true));
 			p.Children.Add(lv);
+			p.Children.Add(Label(Tx("Ukuran kamus", "Dictionary size")));
+			p.Children.Add(dict);
 			p.Children.Add(solid);
+			p.Children.Add(note);
 			p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } });
 			ShowCard(p);
 			return tcs.Task;
@@ -588,7 +619,7 @@ namespace LLArchiver.App
 			catch (Exception ex) { await Msg(Tx("Gagal membaca file", "Could not read files"), ex.Message); return; }
 
 			bool lla = string.Equals(prov.FormatName, "LLARCHIVE", StringComparison.OrdinalIgnoreCase);
-			int level = await AskLevel(lla);
+			int level = await AskLevel(lla, (prov as ZipProvider)?.IsSolid == true);
 			if (level < 0) return;
 			bool ok = await RunOp(Tx("Menambahkan...", "Adding..."), ctx => prov.Add(items, level, ctx));
 			if (ok) await SyncBack();

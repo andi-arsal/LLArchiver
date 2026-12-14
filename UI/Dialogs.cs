@@ -67,13 +67,38 @@ namespace LLArchiver
 		Button okBtn, cancelBtn;
 		bool warnVisible;
 		bool existing;
+		bool solidLocked;
+		ComboBox cmbDict = new ComboBox();
+		Label lblDictNote = new Label();
+		// pilihan ukuran kamus (byte); 0 = otomatis. Proses 32-bit tidak cukup ruang alamat di atas 128 MB
+		readonly int[] dictSizes = Environment.Is64BitProcess
+			? new int[] { 0, 64 << 10, 1 << 20, 4 << 20, 8 << 20, 16 << 20, 32 << 20, 64 << 20, 128 << 20, 256 << 20, 512 << 20 }
+			: new int[] { 0, 64 << 10, 1 << 20, 4 << 20, 8 << 20, 16 << 20, 32 << 20, 64 << 20, 128 << 20 };
 
 		public string ArchivePath;
 		public ArchiveFormat Format;
 		public int Level;
 		public bool Solid;
 		public bool Llacc;
+		public int Dictionary;   // byte; 0 = otomatis
 		public string Password;
+
+		/// <summary>Parameter level untuk IArchiveProvider.Add: metode + bit solid, LLACC, dan kamus.</summary>
+		public int LevelFlags
+		{
+			get
+			{
+				return Level | (Solid ? ArchiveUtil.SolidFlag : 0) | (Llacc ? ArchiveUtil.LlaccFlag : 0)
+					| ArchiveUtil.DictionaryFlag(Dictionary);
+			}
+		}
+
+		/// <summary>Arsip ZIP yang sudah solid tetap solid: centang dan kunci kotaknya.</summary>
+		public void LockSolid()
+		{
+			solidLocked = true;
+			UpdateOptions();
+		}
 
 		/// <param name="defaultPathNoExt">Path lengkap tanpa ekstensi (arsip baru) atau path arsip yang sudah ada.</param>
 		public AddDialog(string defaultPath, bool existingArchive, ArchiveFormat format, bool allowPassword)
@@ -83,7 +108,7 @@ namespace LLArchiver
 			f.Text = existingArchive ? Loc.T("Tambah ke arsip") : Loc.T("Nama dan parameter arsip");
 			// baris tambahan untuk kotak LLACC hanya bila llacc.dll tersedia
 			int extra = LlaccPlugin.Available ? 26 : 0;
-			f.ClientSize = new Size(480, 300 + extra);
+			f.ClientSize = new Size(480, 388 + extra);
 			f.FormBorderStyle = FormBorderStyle.FixedDialog;
 			f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = false;
 			f.StartPosition = FormStartPosition.CenterParent;
@@ -108,21 +133,34 @@ namespace LLArchiver
 			f.Controls.Add(DialogHelper.Lbl(Loc.T("Metode kompresi:"), 256, 72, 200));
 			cmbLevel.DropDownStyle = ComboBoxStyle.DropDownList;
 			cmbLevel.Items.AddRange(new object[] { Loc.T("Simpan (tanpa kompresi)"), Loc.T("Cepat"), Loc.T("Normal"), Loc.T("Terbaik") });
-			cmbLevel.SelectedIndexChanged += delegate { UpdateWarning(); UpdateSolidNote(); };
+			cmbLevel.SelectedIndexChanged += delegate { UpdateWarning(); UpdateOptions(); };
 			cmbLevel.SelectedIndex = 2;
 			cmbLevel.SetBounds(256, 92, 212, 24);
 			f.Controls.Add(cmbLevel);
 
-			// mode solid: semua file jadi satu aliran kompresi (khusus LLARCHIVE)
+			// mode solid: semua file jadi satu aliran kompresi
 			chkSolid.Text = Loc.T("Arsip solid (rasio lebih baik)");
 			chkSolid.SetBounds(256, 122, 220, 22);
-			chkSolid.CheckedChanged += delegate { UpdateSolidNote(); };
+			chkSolid.CheckedChanged += delegate { UpdateDictionaryNote(); };
 			f.Controls.Add(chkSolid);
 			new ToolTip().SetToolTip(chkSolid, Loc.T("Semua file dikompres sebagai satu aliran sehingga kemiripan antar file dimanfaatkan. Rasio lebih baik untuk banyak file mirip, tetapi mengekstrak satu file lebih lambat."));
 
+			// ukuran kamus (berlaku untuk ZIP dan LLARCHIVE)
+			f.Controls.Add(DialogHelper.Lbl(Loc.T("Ukuran kamus:"), 12, 154, 116));
+			cmbDict.DropDownStyle = ComboBoxStyle.DropDownList;
+			foreach (int size in dictSizes)
+				cmbDict.Items.Add(size == 0 ? Loc.T("Otomatis") : ArchiveUtil.FormatSize(size));
+			cmbDict.SelectedIndex = 0;
+			cmbDict.SetBounds(130, 150, 112, 24);
+			cmbDict.SelectedIndexChanged += delegate { UpdateDictionaryNote(); };
+			f.Controls.Add(cmbDict);
+			lblDictNote.SetBounds(12, 180, 456, 52);
+			lblDictNote.ForeColor = SystemColors.GrayText;
+			f.Controls.Add(lblDictNote);
+
 			// LLACC: kompresi khusus gambar BMP 24-bit (khusus LLARCHIVE)
 			chkLlacc.Text = Loc.T("Kompresi LLACC untuk gambar BMP 24-bit");
-			chkLlacc.SetBounds(12, 150, 456, 22);
+			chkLlacc.SetBounds(12, 238, 456, 22);
 			chkLlacc.Visible = LlaccPlugin.Available;
 			chkLlacc.CheckedChanged += delegate { if (!updatingLlacc) wantLlacc = chkLlacc.Checked; };
 			f.Controls.Add(chkLlacc);
@@ -132,25 +170,25 @@ namespace LLArchiver
 
 			// peringatan metode Ekstrem (muncul hanya saat Ekstrem dipilih)
 			lblWarn = new Label();
-			lblWarn.SetBounds(12, 150 + extra, 456, 68);
+			lblWarn.SetBounds(12, 238 + extra, 456, 68);
 			lblWarn.ForeColor = Color.Firebrick;
 			lblWarn.Visible = false;
 			lblWarn.Text = "\u26A0 " + Loc.T("PERINGATAN: Metode Ekstrem memakai kompresi LZMA dengan kamus besar. Penggunaan CPU akan penuh dan RAM naik tajam (ratusan MB hingga beberapa GB pada kamus 256 MB ke atas), dan proses jauh lebih lambat. Rasio ekstrem hanya tercapai pada data yang sangat berulang.");
 			f.Controls.Add(lblWarn);
 
-			lblPwd = DialogHelper.Lbl(Loc.T("Password (opsional):"), 12, 158 + extra, 200);
+			lblPwd = DialogHelper.Lbl(Loc.T("Password (opsional):"), 12, 246 + extra, 200);
 			f.Controls.Add(lblPwd);
 			txtPwd.UseSystemPasswordChar = true;
-			txtPwd.SetBounds(12, 178 + extra, 250, 24);
+			txtPwd.SetBounds(12, 266 + extra, 250, 24);
 			chkShow.Text = Loc.T("Tampilkan password");
-			chkShow.SetBounds(272, 178 + extra, 190, 24);
+			chkShow.SetBounds(272, 266 + extra, 190, 24);
 			chkShow.CheckedChanged += delegate { txtPwd.UseSystemPasswordChar = !chkShow.Checked; };
-			lblPwdNote.SetBounds(12, 208 + extra, 456, 34);
+			lblPwdNote.SetBounds(12, 296 + extra, 456, 34);
 			lblPwdNote.ForeColor = SystemColors.GrayText;
 			f.Controls.Add(txtPwd); f.Controls.Add(chkShow); f.Controls.Add(lblPwdNote);
 
-			Button ok = DialogHelper.Btn("OK", 300, 258 + extra, 80, DialogResult.None);
-			Button cancel = DialogHelper.Btn(Loc.T("Batal"), 388, 258 + extra, 80, DialogResult.Cancel);
+			Button ok = DialogHelper.Btn("OK", 300, 346 + extra, 80, DialogResult.None);
+			Button cancel = DialogHelper.Btn(Loc.T("Batal"), 388, 346 + extra, 80, DialogResult.Cancel);
 			okBtn = ok; cancelBtn = cancel;
 			ok.Click += OkClick;
 			f.Controls.Add(ok); f.Controls.Add(cancel);
@@ -199,19 +237,43 @@ namespace LLArchiver
 				if (wasExtreme) cmbLevel.SelectedIndex = 3;
 			}
 			UpdateWarning();
-			UpdateSolidNote();
+			UpdateOptions();
 		}
 
-		// kotak centang solid hanya untuk LLARCHIVE dan bila kompresi aktif
-		void UpdateSolidNote()
+		// solid dan kamus berlaku bila kompresi aktif; LLACC hanya untuk LLARCHIVE
+		void UpdateOptions()
 		{
-			bool ok = CurrentFormat == ArchiveFormat.Llarchive && cmbLevel.SelectedIndex > 0;
-			chkSolid.Enabled = ok;
-			if (!ok) chkSolid.Checked = false;
+			bool compress = cmbLevel.SelectedIndex > 0;
+			chkSolid.Enabled = compress && !solidLocked;
+			if (solidLocked) chkSolid.Checked = true;
+			else if (!compress) chkSolid.Checked = false;
+			cmbDict.Enabled = compress;
+			bool llacc = compress && CurrentFormat == ArchiveFormat.Llarchive;
 			updatingLlacc = true;   // menonaktifkan sementara tidak boleh menghapus pilihan pengguna
-			chkLlacc.Enabled = ok;
-			chkLlacc.Checked = ok && wantLlacc;
+			chkLlacc.Enabled = llacc;
+			chkLlacc.Checked = llacc && wantLlacc;
 			updatingLlacc = false;
+			UpdateDictionaryNote();
+		}
+
+		int SelectedDictionary { get { return cmbDict.Enabled ? dictSizes[Math.Max(0, cmbDict.SelectedIndex)] : 0; } }
+
+		// jelaskan akibat pilihan: kompatibilitas ZIP dan kebutuhan RAM
+		void UpdateDictionaryNote()
+		{
+			if (!cmbDict.Enabled && !solidLocked) { lblDictNote.Text = ""; return; }
+			bool zip = CurrentFormat == ArchiveFormat.Zip;
+			int size = SelectedDictionary;
+			string note = "";
+			if (zip && chkSolid.Checked)
+				note = Loc.F("ZIP solid: aplikasi lain hanya melihat satu file {0} yang harus diekstrak lagi (pakai 7-Zip/WinRAR).", ZipProvider.SolidName);
+			else if (zip && size > 0)
+				note = Loc.T("ZIP dengan kamus memakai LZMA: bisa dibuka 7-Zip/WinRAR, tetapi tidak oleh Windows Explorer.");
+			else if (zip)
+				note = Loc.T("Otomatis: ZIP memakai Deflate (kamus 32 KB), bisa dibuka di mana saja.");
+			if (size > 0)
+				note += (note.Length > 0 ? " " : "") + Loc.F("RAM saat kompresi bisa sampai sekitar {0}.", ArchiveUtil.FormatSize(size * 11L));
+			lblDictNote.Text = note;
 		}
 
 		void UpdateWarning()
@@ -294,7 +356,8 @@ namespace LLArchiver
 			ArchivePath = name;
 			Format = CurrentFormat;
 			Level = cmbLevel.SelectedIndex;
-			Solid = chkSolid.Enabled && chkSolid.Checked;
+			Solid = chkSolid.Checked && (chkSolid.Enabled || solidLocked);
+			Dictionary = SelectedDictionary;
 			Llacc = LlaccPlugin.Available && chkLlacc.Enabled && chkLlacc.Checked;
 			if (LlaccPlugin.Available && chkLlacc.Enabled) AppSettings.Set("llacc", chkLlacc.Checked ? "on" : "off");
 			Password = (txtPwd.Enabled && txtPwd.Text.Length > 0) ? txtPwd.Text : null;

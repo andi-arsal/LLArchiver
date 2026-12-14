@@ -301,6 +301,21 @@ namespace LLArchiver
 			P("PERINGATAN: Metode Ekstrem memakai kompresi LZMA dengan kamus besar. Penggunaan CPU akan penuh dan RAM naik tajam (ratusan MB hingga beberapa GB pada kamus 256 MB ke atas), dan proses jauh lebih lambat. Rasio ekstrem hanya tercapai pada data yang sangat berulang.",
 				"WARNING: The Extreme method uses LZMA with a large dictionary. CPU will be maxed out, RAM usage rises sharply (hundreds of MB up to several GB with 256 MB+ dictionaries), and the process will be much slower. Extreme ratios are only reached on highly repetitive data.");
 
+			// ---------- ukuran kamus & ZIP solid ----------
+			P("Ukuran kamus:", "Dictionary size:");
+			P("Otomatis", "Automatic");
+			P("ZIP solid: aplikasi lain hanya melihat satu file {0} yang harus diekstrak lagi (pakai 7-Zip/WinRAR).",
+				"Solid ZIP: other apps only see a single {0} file that must be extracted again (use 7-Zip/WinRAR).");
+			P("ZIP dengan kamus memakai LZMA: bisa dibuka 7-Zip/WinRAR, tetapi tidak oleh Windows Explorer.",
+				"ZIP with a dictionary uses LZMA: 7-Zip/WinRAR can open it, Windows Explorer cannot.");
+			P("Otomatis: ZIP memakai Deflate (kamus 32 KB), bisa dibuka di mana saja.",
+				"Automatic: ZIP uses Deflate (32 KB dictionary), readable everywhere.");
+			P("RAM saat kompresi bisa sampai sekitar {0}.", "Compression may use up to about {0} of RAM.");
+			P("Memori tidak cukup untuk kamus {0}. Pilih ukuran kamus yang lebih kecil.",
+				"Not enough memory for a {0} dictionary. Choose a smaller dictionary size.");
+			P("Direktori ZIP rusak.", "The ZIP directory is damaged.");
+			P("File berubah saat dikompres: {0}", "File changed while being compressed: {0}");
+
 			// ---------- lain-lain ----------
 			P(" | terenkripsi", " | encrypted");
 			P("Versi 1.0 (Beta Version)", "Version 1.0 (Beta Version)");
